@@ -94,7 +94,7 @@ OFF не содержит строк справочников. Неизвест�
 Детали raw/CBOR доступны по запросу. Вебка использует адаптацию TechnicalShell
 и локальные Tabler Icons с сохранённой лицензией.
 
-Wi-Fi задаётся в ignored `examples/research/main/wifi_secret.hpp` по примеру.
+Wi-Fi использует [профили NaWFstore в NVS](../examples/research/README.md#wi-fi-и-разметка).
 Без сети остаётся BLE/serial. NVS автоматически не стирается.
 Сборка: `pio run -d examples/research -e c6`. Перед прошивкой следует проверить
 chip, flash size и существующую таблицу разделов конкретного устройства.

@@ -50,7 +50,7 @@ The library does not mount/format a filesystem or erase NVS.
 |---|---|
 | Portable runtime/native tests | C++20 STL, CMake 3.16+, compiler; Windows owner-crypto test uses CNG/bcrypt |
 | Hardware backend | ESP-IDF Bluetooth/Bluedroid and esp_timer; baseline ESP-IDF 5.5.6 |
-| Research firmware/web | Historical HTTPD-compatible [NaWServer revision](docs/readme_nawserver_ru.md), ESP-IDF Wi-Fi/network/NVS/mbedTLS |
+| Research firmware/web | Historical HTTPD-compatible [NaWServer revision](docs/readme_nawserver_ru.md), [NaWFstore](examples/research/README.md#wi-fi-и-разметка), ESP-IDF networking/NVS/mbedTLS |
 | Optional `s3_lcd7` | LVGL 9.6.0, espressif/cbor 0.6.1~4 (TinyCBOR), esp_lcd_touch 1.2.1, GT911 1.1.3 |
 | SIG regeneration | Python 3.10+ and PyYAML 6.0.3; optional pinned Bluetooth SIG submodule |
 | Browser tests/preview | Node.js 24 recommended; `npm ci` installs locked cborg/jsdom/ws and their dependencies |
@@ -104,8 +104,9 @@ The research firmware requires a sibling NaWServer checkout with the historical
 HTTPD API. See [research integration](docs/readme_nawserver_ru.md) before running `pio run -d examples/research -e c6` or `-e s3_lcd7`.
 The `c6_idf61` environment builds the C6 research example with ESP-IDF 6.1.0
 and RISC-V GCC `15.2.0+20251204`. Run `pio run -d examples/research -e c6_idf61`.
-The `c6` and `s3_lcd7` environments select ESP-IDF 5.5.6.
-Private Wi-Fi headers are optional; without them the build uses empty credentials.
+The `c6`, `s3` and `s3_lcd7` environments select ESP-IDF 5.5.6.
+Research connects using NaWFstore profiles saved in NVS. An optional private
+header seeds a profile only if the store has no saved configuration.
 Build commands do not upload firmware or an FS image. Never use an example's
 partition table to replace application data without a separate deployment decision.
 `npm run preview` serves synthetic fixtures only, on loopback port 5279.

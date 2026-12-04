@@ -40,9 +40,9 @@ extended reassembly, полные GSS-описания, Classic/SDP/audio/Mesh �
 |---|---|
 | Переносимое ядро/native tests | C++20 STL, CMake 3.16+, компилятор; Windows crypto-тест — CNG/bcrypt |
 | Аппаратный backend | ESP-IDF Bluetooth/Bluedroid и esp_timer; базовая SDK 5.5.6 |
-| Research-прошивка | Соседний [NaWServer, закреплённая ревизия](docs/readme_nawserver_ru.md), компоненты ESP-IDF Wi-Fi/network/NVS/mbedTLS |
+| Research-прошивка | Соседний [NaWServer, закреплённая ревизия](docs/readme_nawserver_ru.md), [NaWFstore](examples/research/README.md#wi-fi-и-разметка), компоненты ESP-IDF network/NVS/mbedTLS |
 | Только профиль s3_lcd7 | LVGL 9.6.0, espressif/cbor 0.6.1~4 (TinyCBOR), esp_lcd_touch 1.2.1, GT911 1.1.3 |
-| Регенерация SIG | Python 3.10+, PyYAML 6.0.3; производные уже включены в Git |
+| Регенерация SIG | Python 3.10+, PyYAML 6.0.3; необязательный подмодуль SIG, локальная генерация таблиц |
 | Web tests/preview | Рекомендуется Node.js 24; npm ci устанавливает cborg/jsdom/ws и транзитивные зависимости по lock |
 | PlatformIO-примеры | Core 6, Espressif32 8.0.0, toolchains 14.2.0+20260121 и подготовленная общая ESP-IDF 5.5.6 |
 
@@ -132,9 +132,10 @@ ESP-IDF backend используйте компонент выше: он доб�
 См. [ограничения и ревизию](docs/readme_nawserver_ru.md). После подготовки SDK:
 `pio run -d examples/research -e c6` или `-e s3_lcd7`.
 Для C6 с ESP-IDF 6.1.0 и RISC-V GCC `15.2.0+20251204` используйте
-`pio run -d examples/research -e c6_idf61`. Профили `c6` и `s3_lcd7`
+`pio run -d examples/research -e c6_idf61`. Профили `c6`, `s3` и `s3_lcd7`
 собираются с ESP-IDF 5.5.6.
-Приватный Wi-Fi заголовок необязателен; без него credentials пустые.
+Research подключается по профилям NaWFstore из NVS. Необязательный приватный
+заголовок задаёт начальный профиль при отсутствии сохранённой конфигурации.
 Команды build не прошивают плату/FS. `npm run preview` показывает только
 синтетические fixtures на loopback-порту 5279.
 

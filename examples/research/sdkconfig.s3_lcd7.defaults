@@ -7,6 +7,14 @@ CONFIG_SPIRAM_FETCH_INSTRUCTIONS=y
 CONFIG_SPIRAM_RODATA=y
 CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL=0
 CONFIG_SPIRAM_TRY_ALLOCATE_WIFI_LWIP=y
+# Preserve the LCD7 Wi-Fi DMA budget when NaWFstore uses WIFI_INIT_CONFIG_DEFAULT.
+# https://docs.espressif.com/projects/esp-idf/en/v5.5.6/esp32s3/api-guides/wifi.html#wi-fi-buffer-usage
+CONFIG_ESP_WIFI_STATIC_RX_BUFFER_NUM=4
+CONFIG_ESP_WIFI_STATIC_TX_BUFFER=y
+CONFIG_ESP_WIFI_STATIC_TX_BUFFER_NUM=4
+CONFIG_ESP_WIFI_CACHE_TX_BUFFER_NUM=8
+CONFIG_ESP_WIFI_DYNAMIC_RX_BUFFER_NUM=16
+CONFIG_ESP_WIFI_RX_BA_WIN=4
 # Keep Bluedroid's dynamic data out of the LCD/Wi-Fi internal DMA budget.
 # https://docs.espressif.com/projects/esp-idf/en/v5.5.1/esp32s3/api-reference/kconfig.html#config-bt-allocation-from-spiram-first
 CONFIG_BT_ALLOCATION_FROM_SPIRAM_FIRST=y

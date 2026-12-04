@@ -18,8 +18,8 @@
 #include <NaWServer/route.h>
 #include <NaWServer/request.h>
 #include "esp_event.h"
-#include "esp_netif.h"
-#include "esp_wifi.h"
+#include <NaWFstore/EspIdfWifiDriver.hpp>
+#include <NaWFstore/NvsProfileStore.hpp>
 #include "esp_timer.h"
 #include "esp_log.h"
 #include "esp_random.h"
@@ -27,9 +27,7 @@
 #include "nvs_flash.h"
 #include "freertos/task.h"
 #include <mutex>
-#include <vector>
-#include <cstring>
-#include <atomic>
+#include <string>
 #include <cstdio>
 #if NABTOOLS_LCD7
 #include "board.hpp"
@@ -49,7 +47,12 @@ namespace
 {
 	constexpr uint16_t http_port = 80;
 	uint64_t boot_id;
-	std::atomic<uint32_t> network_address{};
+	static_assert(NAWFSTORE_MAX_PROFILES == 5);
+	NaWFstore::NvsProfileStore wifi_store;
+	NaWFstore::EspIdfWifiDriver wifi_driver;
+	NaWFstore::EspClock wifi_clock;
+	NaWFstore::Manager wifi_manager(wifi_store, wifi_driver, wifi_clock, NaWFstore::StartupPolicy::application);
+	std::string network_address;
 	std::mutex snapshot_mutex;
 // One engine writer and synchronous HTTP readers. Pinning a published buffer
 // lets BLE keep running during slow HTTP sends without allocating snapshots.
@@ -137,49 +140,76 @@ namespace
 	Server server(routes, http_port, {}, ResponseOptions{ContentType::Default,
 	                                                     CachePolicy::NoStore, HeaderFlags::NoSniff,
 	                                                     ConnectionPolicy::Close});
-	void network(void *, esp_event_base_t base, int32_t id, void *data)
+	bool start_wifi()
 	{
-		if(base == WIFI_EVENT && id == WIFI_EVENT_STA_START) esp_wifi_connect();
-		else if(base == WIFI_EVENT && id == WIFI_EVENT_STA_DISCONNECTED)
+		// Calibration and application settings may share this NVS partition.
+		auto result = nvs_flash_init();
+		if(result == ESP_OK) result = esp_event_loop_create_default();
+
+		if(result != ESP_OK)
 		{
-			network_address.store(0);
-			ESP_LOGW("NaBTools", "Wi-Fi disconnected reason=%u",
-			    static_cast<wifi_event_sta_disconnected_t *>(data)->reason);
-			esp_wifi_connect();
+			ESP_LOGW("NaBTools", "Network initialization failed (%s); continuing without Wi-Fi",
+			    esp_err_to_name(result));
+			return false;
 		}
-		else if(base == IP_EVENT && id == IP_EVENT_STA_GOT_IP)
+
+		NaWFstore::Config bootstrap;
+		bootstrap.startup_enabled = true;
+		bootstrap.startup_window_seconds = 0;
+		if(*NABTOOLS_WIFI_SSID)
+			bootstrap.profiles.push_back({1, NABTOOLS_WIFI_SSID, NABTOOLS_WIFI_PASSWORD});
+
+		// Manager uses bootstrap profiles only when both persisted slots are absent.
+		std::string error;
+		if(!wifi_driver.initialize(error) || !wifi_manager.initialize(bootstrap, error))
 		{
-			auto *ip = static_cast<ip_event_got_ip_t *>(data);
-			network_address.store(ip->ip_info.ip.addr);
-			ESP_LOGI("NaBTools", "Research URL http://" IPSTR "/", IP2STR(&ip->ip_info.ip));
+			ESP_LOGW("NaBTools", "NaWFstore initialization failed (%s); BLE remains available", error.c_str());
+			return false;
 		}
+
+		if(wifi_manager.config().profiles.empty())
+			ESP_LOGI("NaBTools", "No Wi-Fi profiles; BLE and local display remain available");
+
+		return true;
 	}
 
-	void wifi()
+	void poll_wifi(uint64_t now)
 	{
-		if(!*NABTOOLS_WIFI_SSID)
+		static uint64_t next_poll{};
+		static uint64_t next_server_attempt{};
+		if(now < next_poll) return;
+
+		next_poll = now + 100;
+		wifi_manager.poll();
+		auto link = wifi_manager.status().driver;
+		if(!link.connected) link.ip.clear();
+
+		if(link.ip != network_address)
 		{
-			ESP_LOGW("NaBTools", "Wi-Fi unconfigured; passive BLE/serial remain available"); return;
+			network_address = std::move(link.ip);
+			next_server_attempt = now;
+			if(network_address.empty()) ESP_LOGI("NaBTools", "Wi-Fi offline");
+			else if(server.running()) ESP_LOGI("NaBTools", "Research URL http://%s/", network_address.c_str());
 		}
 
-		ESP_ERROR_CHECK(esp_netif_init()); ESP_ERROR_CHECK(esp_event_loop_create_default());
-		esp_netif_create_default_wifi_sta(); wifi_init_config_t cfg = WIFI_INIT_CONFIG_DEFAULT();
-#if NABTOOLS_LCD7
-		// The RGB bounce buffers and both radios need internal DMA-capable DRAM.
-		// The unmodified display port exhausted it during esp_wifi_init on LCD7.
-		// Bound the research UI's Wi-Fi buffering; PSRAM cannot replace static RX.
-		// https://docs.espressif.com/projects/esp-idf/en/v5.5.1/esp32s3/api-guides/wifi.html#wi-fi-buffer-usage
-		cfg.static_rx_buf_num = 4; cfg.static_tx_buf_num = 4; cfg.cache_tx_buf_num = 8;
-		cfg.dynamic_rx_buf_num = 16; cfg.rx_ba_win = 4;
-#endif
-		ESP_ERROR_CHECK(esp_wifi_init(&cfg)); ESP_ERROR_CHECK(esp_wifi_set_storage(WIFI_STORAGE_RAM));
-		ESP_ERROR_CHECK(esp_event_handler_register(WIFI_EVENT, ESP_EVENT_ANY_ID, network, nullptr));
-		ESP_ERROR_CHECK(esp_event_handler_register(IP_EVENT, IP_EVENT_STA_GOT_IP, network, nullptr));
-		wifi_config_t sta{};
-		strlcpy(reinterpret_cast<char *>(sta.sta.ssid), NABTOOLS_WIFI_SSID, sizeof(sta.sta.ssid));
-		strlcpy(reinterpret_cast<char *>(sta.sta.password), NABTOOLS_WIFI_PASSWORD, sizeof(sta.sta.password));
-		ESP_ERROR_CHECK(esp_wifi_set_mode(WIFI_MODE_STA)); ESP_ERROR_CHECK(esp_wifi_set_config(WIFI_IF_STA, &sta));
-		ESP_ERROR_CHECK(esp_wifi_start()); ESP_ERROR_CHECK(server.begin());
+		if(network_address.empty()) return;
+
+		// Start once the station has an IP. The listener stays available across
+		// reconnects, and clients recover the current state through the WS snapshot.
+		if(!server.running())
+		{
+			if(now < next_server_attempt) return;
+
+			next_server_attempt = now + 5000;
+			const auto result = server.begin();
+			if(result != ESP_OK)
+			{
+				ESP_LOGW("NaBTools", "HTTP start failed (%s)", esp_err_to_name(result));
+				return;
+			}
+
+			ESP_LOGI("NaBTools", "Research URL http://%s/", network_address.c_str());
+		}
 	}
 
 }
@@ -188,8 +218,6 @@ extern "C" void app_main()
 	boot_id = ((uint64_t(esp_random()) << 21) ^ esp_random()) & 9007199254740991ULL;
 	if(!boot_id)boot_id = 1;
 
-	// Never erase NVS automatically: calibration and application settings may be present.
-	ESP_ERROR_CHECK(nvs_flash_init());
 	commands = xQueueCreateStatic(8, sizeof(research::Command), command_storage, &command_control);
 	if(!live.begin(boot_id, submit, state))std::abort();
 
@@ -204,7 +232,7 @@ extern "C" void app_main()
 			research::MessageJournal::write_entry(w, entry);
 		});
 	});
-	wifi();
+	const bool wifi_ready = start_wifi();
 	static BtEngine engine(std::make_unique<EspIdfBackend>());
 	auto research_module = std::make_unique<ResearchModule>(); auto *research_view = research_module.get();
 	engine.add_module(std::move(research_module)); TpmsActions output;
@@ -278,12 +306,15 @@ extern "C" void app_main()
 		if(status == Status::ok)engine.poll();
 
 		const uint64_t now = static_cast<uint64_t>(esp_timer_get_time() / 1000);
+		if(wifi_ready) poll_wifi(now);
+
 #if NABTOOLS_LCD7
 		if(now >= next_display)
 		{
-			next_display = now + 250; esp_ip4_addr_t address{}; address.addr = network_address.load(); char network[48];
-			if(address.addr)std::snprintf(network, sizeof(network), "IP " IPSTR, IP2STR(&address));
-			else std::snprintf(network, sizeof(network), "IP offline");
+			next_display = now + 250;
+			char network[48];
+			std::snprintf(network, sizeof(network), "IP %s",
+			    network_address.empty() ? "offline" : network_address.c_str());
 
 			research_lcd7::update(now, network);
 		}
