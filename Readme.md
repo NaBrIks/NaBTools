@@ -4,7 +4,7 @@
 
 An experimental C++20 Bluetooth toolkit for ESP32: radio mechanisms, borrowed
 and owned packet views, protocol modules, device instances and research tools.
-Extracted from the Bluetooth library in ESP32-BLETPMS-and-more.
+Extracted from the Bluetooth library in [NaDash](https://github.com/NaBrIks/NaDash) (formerly ESP32-BLETPMS-and-more).
 
 ![SeMaps overview of BtEngine, its backend, modules and application interfaces](docs/images/semaps-architecture.png)
 

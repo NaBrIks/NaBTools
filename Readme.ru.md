@@ -4,7 +4,7 @@
 
 Самостоятельный проект для исследования Bluetooth, удобных C++-обёрток и
 прикладных драйверов устройств. Выделен 2026-10-23 из
-исходной Bluetooth-библиотеки проекта `ESP32-BLETPMS-and-more`.
+исходной Bluetooth-библиотеки проекта [NaDash](https://github.com/NaBrIks/NaDash) (ранее `ESP32-BLETPMS-and-more`).
 
 Переименование проекта и современного API: [миграция в NaBTools](docs/readme_nabtools_migration_ru.md).
 Репозиторий: [NaBrIks/NaBTools](https://github.com/NaBrIks/NaBTools).
